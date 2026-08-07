@@ -34,6 +34,7 @@ ENDPOINT_ALIASES = {
     "report_export_xlsx": "report.report_export_xlsx",
     "dashboard_missed_today": "report.dashboard_missed_today",
     "dashboard_at_risk": "report.dashboard_at_risk",
+    "dashboard_appointments": "report.dashboard_appointments",
     "ping": "report.ping",
     "audit_log": "audit.audit_log",
 }
@@ -89,10 +90,11 @@ def create_app(config_object: str | None = None) -> Flask:
     from tb.scan.routes import bp as scan_bp
     from tb.staff_admin.routes import bp as staff_admin_bp
     from tb.symptom.routes import bp as symptom_bp
+    from tb.tasks.routes import bp as tasks_bp
 
     for bp in (
         auth_bp, patient_bp, dose_bp, scan_bp, report_bp, audit_bp,
-        staff_admin_bp, symptom_bp, line_bp,
+        staff_admin_bp, symptom_bp, line_bp, tasks_bp,
     ):
         app.register_blueprint(bp)
 

@@ -171,6 +171,29 @@ def notify_new_symptom(report: SymptomReport) -> None:
         logger.exception("notify_new_symptom push failed")
 
 
+def notify_reply_sent(report: SymptomReport, staff_user: str) -> None:
+    """Tell LINE pharmacists a report was answered in the web UI.
+
+    Without this, someone watching LINE could answer a ticket a colleague
+    already handled on the website.
+    """
+    if not access_token() or not report.ticket_code:
+        return
+    recipients = [
+        r.line_user_id
+        for r in LineRecipient.query.filter_by(is_active=True).all()
+    ]
+    if not recipients:
+        return
+    try:
+        push_text(recipients, (
+            f"✅ เรื่อง {report.ticket_code} ({report.patient.name}) "
+            f"ตอบแล้วโดย {staff_user} ผ่านหน้าเว็บ"
+        ))
+    except Exception:
+        logger.exception("notify_reply_sent push failed")
+
+
 def register_recipient(user_id: str) -> LineRecipient:
     """Register (or reactivate) a pharmacist's LINE account."""
     name = fetch_display_name(user_id)

@@ -27,6 +27,8 @@ class BaseConfig:
     LINE_CHANNEL_ACCESS_TOKEN = os.environ.get("LINE_CHANNEL_ACCESS_TOKEN", "")
     LINE_CHANNEL_SECRET = os.environ.get("LINE_CHANNEL_SECRET", "")
     LINE_REGISTER_CODE = os.environ.get("LINE_REGISTER_CODE", "")
+    # Shared secret for the cron-callable daily digest endpoint.
+    TASK_TOKEN = os.environ.get("TASK_TOKEN", "")
 
 
 class ProdConfig(BaseConfig):

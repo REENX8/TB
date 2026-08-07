@@ -19,16 +19,40 @@ from flask import (
 
 from tb.adherence import get_adherence_stats, get_adherence_stats_bulk
 from tb.audit import log_audit
-from tb.constants import OUTCOME_LABELS
+from tb.clinical import COMORBIDITY_OPTIONS, get_clinical_alerts, normalize_comorbidities
+from tb.constants import DOSE_SOURCE_LABELS, OUTCOME_LABELS
 from tb.extensions import db
 from tb.models import MedicationDose, Patient
 from tb.qr_utils import make_patient_token
-from tb.regimen import calculate_regimen, parse_drug_form
+from tb.regimen import (
+    DEFAULT_INTENSIVE_DAYS,
+    PHASE_CONTINUATION,
+    calculate_regimen,
+    parse_drug_form,
+)
 from tb.schedule import build_calendar, generate_schedule
 from tb.security import staff_required
 from tb.time_utils import safe_year_month, today_th
+from tb.treatment import (
+    current_phase,
+    get_current_streak,
+    get_milestones,
+    get_treatment_progress,
+)
 
 bp = Blueprint("patient", __name__)
+
+ALLERGIES_MAX_LENGTH = 500
+
+
+def parse_optional_date(value: str | None):
+    """Parse an ISO date from a form field; None when blank or malformed."""
+    if not value:
+        return None
+    try:
+        return datetime.strptime(value.strip(), "%Y-%m-%d").date()
+    except ValueError:
+        return None
 
 
 @bp.route("/")
@@ -75,12 +99,12 @@ def new_patient():
         phone = request.form.get("phone", "").strip()
         if not all([name, hn, age, tb_no, weight, tb_type, start_date_str]):
             flash("กรุณากรอกข้อมูลให้ครบทุกช่อง", "danger")
-            return render_template("create_patient.html")
+            return render_template("create_patient.html", **_patient_form_context())
         try:
             start_date_obj = datetime.strptime(start_date_str, "%Y-%m-%d").date()
         except ValueError:
             flash("รูปแบบวันที่ไม่ถูกต้อง", "danger")
-            return render_template("create_patient.html")
+            return render_template("create_patient.html", **_patient_form_context())
         try:
             age_val = int(age)
             weight_val = float(weight)
@@ -89,13 +113,19 @@ def new_patient():
             days_of_medication = int(days_str)
         except ValueError:
             flash("ค่าตัวเลขไม่ถูกต้อง", "danger")
-            return render_template("create_patient.html")
+            return render_template("create_patient.html", **_patient_form_context())
+
+        intensive_days = _parse_intensive_days(request.form, days_of_medication)
 
         patient = Patient(
             name=name, hn=hn, age=age_val, tb_no=tb_no,
             weight=weight_val, tb_type=tb_type,
             start_date=start_date_obj, custom_regimen=use_custom,
             phone=phone or None,
+            intensive_days=intensive_days,
+            allergies=request.form.get("allergies", "").strip()[:ALLERGIES_MAX_LENGTH] or None,
+            comorbidities=normalize_comorbidities(request.form.getlist("comorbidities")),
+            next_appointment=parse_optional_date(request.form.get("next_appointment")),
         )
         db.session.add(patient)
         db.session.commit()
@@ -111,16 +141,41 @@ def new_patient():
                 flash("กรุณาระบุยาอย่างน้อย 1 รายการ", "danger")
                 db.session.delete(patient)
                 db.session.commit()
-                return render_template("create_patient.html")
-            generate_schedule(patient, days_of_medication, regimen=custom)
+                return render_template("create_patient.html", **_patient_form_context())
+            generate_schedule(
+                patient, days_of_medication, regimen=custom,
+                intensive_days=intensive_days,
+            )
         else:
-            generate_schedule(patient, days_of_medication)
+            generate_schedule(
+                patient, days_of_medication, intensive_days=intensive_days,
+            )
 
         log_audit("NEW_PATIENT", patient=patient,
                   detail=f"HN: {patient.hn}, weight: {patient.weight} kg")
         flash("เพิ่มผู้ป่วยสำเร็จ", "success")
         return redirect(url_for("view_patient", id=patient.id))
-    return render_template("create_patient.html")
+    return render_template("create_patient.html", **_patient_form_context())
+
+
+def _patient_form_context() -> dict:
+    return {
+        "comorbidity_options": COMORBIDITY_OPTIONS,
+        "default_intensive_days": DEFAULT_INTENSIVE_DAYS,
+    }
+
+
+def _parse_intensive_days(form, total_days: int) -> int | None:
+    """Read the optional 2HRZE/4HR split; None keeps one regimen throughout."""
+    if form.get("phased_regimen") != "on":
+        return None
+    try:
+        value = int(form.get("intensive_days", DEFAULT_INTENSIVE_DAYS))
+    except (TypeError, ValueError):
+        return DEFAULT_INTENSIVE_DAYS
+    if not 0 < value < total_days:
+        return None
+    return value
 
 
 @bp.route("/patient/<int:id>")
@@ -174,6 +229,10 @@ def view_patient(id: int):
 
     stats = get_adherence_stats(patient)
 
+    current_regimen = (
+        today_dose.medications if today_dose else calculate_regimen(patient.weight)
+    )
+
     return render_template(
         "patient.html",
         patient=patient, doses=doses, pagination=pagination,
@@ -183,7 +242,37 @@ def view_patient(id: int):
         today_dose=today_dose, today=today, stats=stats,
         filter_start=filter_start or None, filter_end=filter_end or None,
         outcome_labels=OUTCOME_LABELS,
+        progress=get_treatment_progress(patient, today),
+        streak=get_current_streak(patient, today),
+        milestones=get_milestones(patient, today),
+        clinical_alerts=get_clinical_alerts(patient, current_regimen),
+        comorbidity_options=COMORBIDITY_OPTIONS,
     )
+
+
+@bp.route("/patient/<int:id>/appointment", methods=["POST"])
+@staff_required
+def set_appointment(id: int):
+    """Quick-set the next clinic visit from the patient page."""
+    patient = db.get_or_404(Patient, id)
+    raw = request.form.get("next_appointment", "").strip()
+    appointment = parse_optional_date(raw)
+    if raw and appointment is None:
+        flash("รูปแบบวันที่นัดไม่ถูกต้อง", "danger")
+        return redirect(url_for("view_patient", id=id))
+
+    patient.next_appointment = appointment
+    db.session.commit()
+    log_audit(
+        "SET_APPOINTMENT", patient=patient,
+        detail=f"นัดครั้งถัดไป {appointment}" if appointment else "ล้างวันนัด",
+    )
+    flash(
+        f"บันทึกวันนัดครั้งถัดไป {appointment.strftime('%d/%m/%Y')} เรียบร้อย"
+        if appointment else "ล้างวันนัดเรียบร้อย",
+        "success",
+    )
+    return redirect(url_for("view_patient", id=id))
 
 
 @bp.route("/patient/<int:id>/edit", methods=["GET", "POST"])
@@ -204,7 +293,11 @@ def edit_patient(id: int):
         notes = request.form.get("notes", "").strip()
         if not all([name, hn, tb_no, tb_type]):
             flash("กรุณากรอกข้อมูลให้ครบ", "danger")
-            return render_template("edit_patient.html", patient=patient)
+            return render_template(
+                "edit_patient.html", patient=patient,
+                outcome_labels=OUTCOME_LABELS,
+                comorbidity_options=COMORBIDITY_OPTIONS,
+            )
         patient.name = name
         patient.hn = hn
         patient.tb_no = tb_no
@@ -212,6 +305,15 @@ def edit_patient(id: int):
         patient.age = age_val
         patient.phone = phone or None
         patient.notes = notes or None
+        patient.allergies = (
+            request.form.get("allergies", "").strip()[:ALLERGIES_MAX_LENGTH] or None
+        )
+        patient.comorbidities = normalize_comorbidities(
+            request.form.getlist("comorbidities")
+        )
+        patient.next_appointment = parse_optional_date(
+            request.form.get("next_appointment")
+        )
         outcome = request.form.get("outcome", "").strip()
         patient.outcome = outcome if outcome in OUTCOME_LABELS else ""
         db.session.commit()
@@ -223,6 +325,7 @@ def edit_patient(id: int):
         return redirect(url_for("view_patient", id=id))
     return render_template(
         "edit_patient.html", patient=patient, outcome_labels=OUTCOME_LABELS,
+        comorbidity_options=COMORBIDITY_OPTIONS,
     )
 
 
@@ -407,6 +510,37 @@ def extend_schedule(id: int):
     )
 
 
+def _rewrite_future_doses(patient: Patient, today: date) -> None:
+    """Recalculate untaken future doses for the patient's current weight.
+
+    Phase-aware: days still inside the intensive phase keep the four-drug
+    regimen while later days keep the continuation regimen, so recalculating
+    a weight never silently re-adds PZA/EMB to the continuation phase.
+    """
+    intensive = calculate_regimen(patient.weight)
+    base = (
+        MedicationDose.__table__.update()
+        .where(MedicationDose.__table__.c.patient_id == patient.id)
+        .where(MedicationDose.__table__.c.date >= today)
+        .where(MedicationDose.__table__.c.taken == False)
+    )
+    _phase, phase_end = current_phase(patient, today)
+    if phase_end is None:
+        db.session.execute(base.values(medications_json=json.dumps(intensive)))
+        return
+
+    continuation = calculate_regimen(patient.weight, phase=PHASE_CONTINUATION)
+    if phase_end >= today:
+        db.session.execute(
+            base.where(MedicationDose.__table__.c.date <= phase_end)
+            .values(medications_json=json.dumps(intensive))
+        )
+    db.session.execute(
+        base.where(MedicationDose.__table__.c.date > phase_end)
+        .values(medications_json=json.dumps(continuation))
+    )
+
+
 @bp.route("/patient/<int:id>/update_weight", methods=["POST"])
 @staff_required
 def update_weight(id: int):
@@ -424,14 +558,7 @@ def update_weight(id: int):
 
     if not patient.custom_regimen:
         today = today_th()
-        new_regimen = calculate_regimen(new_weight)
-        db.session.execute(
-            MedicationDose.__table__.update()
-            .where(MedicationDose.__table__.c.patient_id == patient.id)
-            .where(MedicationDose.__table__.c.date >= today)
-            .where(MedicationDose.__table__.c.taken == False)
-            .values(medications_json=json.dumps(new_regimen))
-        )
+        _rewrite_future_doses(patient, today)
         db.session.commit()
         log_audit(
             "UPDATE_WEIGHT", patient=patient,
@@ -455,12 +582,19 @@ def export_csv(id: int):
     doses = MedicationDose.query.filter_by(patient_id=id).order_by(MedicationDose.date).all()
     output = StringIO()
     writer = csv.writer(output)
-    writer.writerow(["วันที่", "รายการยา", "สถานะ", "เวลาที่กิน"])
+    writer.writerow(
+        ["วันที่", "รายการยา", "สถานะ", "เวลาที่กิน", "ยืนยันโดย"]
+    )
     for dose in doses:
         meds_str = ", ".join(f"{k}: {v}" for k, v in dose.medications.items())
         status = "กินแล้ว" if dose.taken else "ยังไม่ได้กิน"
         taken_time = dose.taken_time.strftime("%Y-%m-%d %H:%M") if dose.taken_time else ""
-        writer.writerow([dose.date.strftime("%Y-%m-%d"), meds_str, status, taken_time])
+        source = DOSE_SOURCE_LABELS.get(dose.taken_source, "") if dose.taken else ""
+        if dose.taken and dose.taken_by:
+            source = f"{source} ({dose.taken_by})" if source else dose.taken_by
+        writer.writerow(
+            [dose.date.strftime("%Y-%m-%d"), meds_str, status, taken_time, source]
+        )
     output.seek(0)
     filename = f"patient_{patient.hn}_{today_th()}.csv"
     return send_file(

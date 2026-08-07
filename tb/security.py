@@ -6,6 +6,7 @@ import os
 import time
 from collections import defaultdict
 from functools import wraps
+from urllib.parse import urlparse
 
 from flask import abort, redirect, request, session, url_for
 
@@ -89,6 +90,21 @@ def load_staff_accounts() -> dict[str, str]:
         accounts[u] = h
         i += 1
     return accounts
+
+
+def safe_back_url(fallback_endpoint: str, **values) -> str:
+    """Return the referring page when it is on this host, else a fallback.
+
+    Sending the user back keeps filters and scroll position after an action,
+    but the Referer header is attacker-controllable, so off-host values are
+    discarded rather than turned into an open redirect.
+    """
+    referrer = request.referrer or ""
+    if referrer:
+        parsed = urlparse(referrer)
+        if not parsed.netloc or parsed.netloc == urlparse(request.host_url).netloc:
+            return referrer
+    return url_for(fallback_endpoint, **values)
 
 
 def staff_required(f):

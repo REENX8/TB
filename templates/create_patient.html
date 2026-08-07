@@ -47,6 +47,65 @@
       <input type="number" class="form-control" id="days_of_medication" name="days_of_medication" value="180" min="1" />
       <div class="form-text">ค่าเริ่มต้น 180 วัน (6 เดือน)</div>
     </div>
+    <div class="col-md-6">
+      <label for="next_appointment" class="form-label">วันนัดครั้งถัดไป</label>
+      <input type="date" class="form-control" id="next_appointment" name="next_appointment" />
+      <div class="form-text">ผู้ป่วยจะเห็นวันนัดและวันนับถอยหลังในหน้าสแกน QR</div>
+    </div>
+  </div>
+
+  {# Treatment phase (2HRZE / 4HR) #}
+  <div class="card mt-4">
+    <div class="card-body">
+      <div class="form-check form-switch mb-2">
+        <input class="form-check-input" type="checkbox" id="phased_regimen" name="phased_regimen"
+               onchange="document.getElementById('intensive_days_wrap').style.display = this.checked ? 'block' : 'none';">
+        <label class="form-check-label" for="phased_regimen">
+          <strong>สร้างตารางแบบแบ่งระยะ (2HRZE / 4HR)</strong>
+        </label>
+      </div>
+      <p class="text-muted mb-2" style="font-size:0.88rem;">
+        ระบบจะให้ยา 4 ชนิดในระยะเข้มข้น แล้วเหลือ INH + Rifampicin โดยอัตโนมัติในระยะต่อเนื่อง
+        ไม่ต้องมาแก้ตารางยาเองเมื่อครบ 2 เดือน
+      </p>
+      <div id="intensive_days_wrap" style="display:none; max-width:260px;">
+        <label for="intensive_days" class="form-label">ระยะเข้มข้น (วัน)</label>
+        <input type="number" class="form-control" id="intensive_days" name="intensive_days"
+               value="{{ default_intensive_days }}" min="1" />
+        <div class="form-text">มาตรฐาน {{ default_intensive_days }} วัน (2 เดือน)</div>
+      </div>
+    </div>
+  </div>
+
+  {# Clinical safety profile #}
+  <div class="card mt-3">
+    <div class="card-body">
+      <h6 class="card-title">ข้อมูลความปลอดภัยทางคลินิก</h6>
+      <p class="text-muted mb-2" style="font-size:0.88rem;">
+        ใช้แจ้งเตือนเภสัชกรอัตโนมัติเมื่อสูตรยาชนกับประวัติแพ้ยาหรือโรคร่วม
+      </p>
+      <div class="row g-3">
+        <div class="col-md-6">
+          <label for="allergies" class="form-label">ประวัติแพ้ยา (บรรทัดละ 1 รายการ)</label>
+          <textarea class="form-control" id="allergies" name="allergies" rows="3"
+                    maxlength="500" placeholder="เช่น Rifampicin&#10;ซัลฟา"></textarea>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">โรคร่วม / ภาวะพิเศษ</label>
+          <div class="row row-cols-2 g-1">
+            {% for key, label in comorbidity_options.items() %}
+            <div class="col">
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="comorbidities"
+                       value="{{ key }}" id="cm_{{ key }}">
+                <label class="form-check-label" for="cm_{{ key }}" style="font-size:0.9rem;">{{ label }}</label>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 
   {# Custom regimen toggle #}

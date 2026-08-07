@@ -1,0 +1,57 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h4 mb-0">วันนัดผู้ป่วย</h1>
+  <a href="{{ url_for('dashboard') }}" class="btn btn-sm btn-secondary">กลับ Dashboard</a>
+</div>
+<p class="text-muted">ข้อมูล ณ วันที่ {{ today.strftime('%Y-%m-%d') }} — แสดงนัดล่วงหน้า {{ lookahead_days }} วัน</p>
+
+{% macro appointment_table(entries, empty_text) %}
+  {% if entries %}
+  <div class="table-responsive">
+    <table class="table table-sm table-hover align-middle">
+      <thead class="table-light">
+        <tr><th>วันนัด</th><th>ชื่อ</th><th>HN</th><th>เบอร์โทร</th><th>สถานะ</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for entry in entries %}
+        <tr>
+          <td>{{ entry.date.strftime('%Y-%m-%d') }}</td>
+          <td class="fw-semibold">{{ entry.patient.name }}</td>
+          <td>{{ entry.patient.hn }}</td>
+          <td>
+            {% if entry.patient.phone %}
+            <a href="tel:{{ entry.patient.phone }}">📞 {{ entry.patient.phone }}</a>
+            {% else %}<span class="text-muted">-</span>{% endif %}
+          </td>
+          <td>
+            {% if entry.days_until < 0 %}
+            <span class="badge bg-danger">เลยนัด {{ -entry.days_until }} วัน</span>
+            {% elif entry.days_until == 0 %}
+            <span class="badge bg-warning text-dark">วันนี้</span>
+            {% elif entry.days_until == 1 %}
+            <span class="badge bg-info text-dark">พรุ่งนี้</span>
+            {% else %}
+            <span class="badge bg-light text-dark border">อีก {{ entry.days_until }} วัน</span>
+            {% endif %}
+          </td>
+          <td><a href="{{ url_for('view_patient', id=entry.patient.id) }}" class="btn btn-sm btn-outline-primary">ดู</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="alert alert-secondary py-2">{{ empty_text }}</div>
+  {% endif %}
+{% endmacro %}
+
+<h5 class="mt-4">เลยนัดแล้ว ({{ appointments.overdue|length }})</h5>
+{{ appointment_table(appointments.overdue, 'ไม่มีผู้ป่วยที่เลยนัด') }}
+
+<h5 class="mt-4">นัดวันนี้ ({{ appointments.today|length }})</h5>
+{{ appointment_table(appointments.today, 'ไม่มีนัดวันนี้') }}
+
+<h5 class="mt-4">นัดเร็ว ๆ นี้ ({{ appointments.upcoming|length }})</h5>
+{{ appointment_table(appointments.upcoming, 'ไม่มีนัดในช่วง %d วันข้างหน้า' % lookahead_days) }}
+{% endblock %}

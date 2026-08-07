@@ -3,6 +3,34 @@ from __future__ import annotations
 
 from tb.constants import DRUG_IMAGES
 
+# Standard first-line course is 2HRZE / 4HR: an intensive phase of four
+# drugs followed by a continuation phase of isoniazid + rifampicin only.
+PHASE_INTENSIVE = "intensive"
+PHASE_CONTINUATION = "continuation"
+DEFAULT_INTENSIVE_DAYS = 60
+
+PHASE_LABELS = {
+    PHASE_INTENSIVE: "ระยะเข้มข้น (HRZE)",
+    PHASE_CONTINUATION: "ระยะต่อเนื่อง (HR)",
+}
+
+# Drugs kept when stepping down from the intensive to the continuation phase.
+CONTINUATION_DRUG_PREFIXES = ("INH", "Rifampicin")
+
+
+def continuation_from(regimen: dict) -> dict:
+    """Drop the intensive-phase-only drugs (PZA/EMB/injectables) from a regimen.
+
+    Returns the original regimen unchanged when it contains no isoniazid or
+    rifampicin — a non-standard/custom regimen we must not silently strip.
+    """
+    reduced = {
+        name: count
+        for name, count in regimen.items()
+        if name.startswith(CONTINUATION_DRUG_PREFIXES)
+    }
+    return reduced or dict(regimen)
+
 
 def parse_count(value: str):
     """Parse tablet count; returns int for whole numbers, float for halves (e.g. 1.5)."""
@@ -24,11 +52,20 @@ def parse_drug_form(names: list[str], counts: list[str]) -> dict:
     return regimen
 
 
-def calculate_regimen(weight: float) -> dict:
+def calculate_regimen(weight: float, phase: str = PHASE_INTENSIVE) -> dict:
     """Return medication regimen with tablet counts per Thai TB guidelines (Table 6.1).
 
     Format: {"drug_name (mg)": count, ...}
+    ``phase`` selects the four-drug intensive regimen (default) or the
+    isoniazid + rifampicin continuation regimen.
     """
+    regimen = _intensive_regimen(weight)
+    if phase == PHASE_CONTINUATION:
+        return continuation_from(regimen)
+    return regimen
+
+
+def _intensive_regimen(weight: float) -> dict:
     if weight < 30:
         return {
             "INH 100mg": max(1, round(weight * 5 / 100)),

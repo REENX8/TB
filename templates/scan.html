@@ -4,14 +4,25 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>ยืนยันกินยา — TB Tracker</title>
+  <link rel="manifest" href="{{ url_for('scan.scan_manifest', token=patient.scan_token) }}">
+  <meta name="theme-color" content="#0d6efd">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="ยาวัณโรค">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/app-192.png') }}">
+  <link rel="icon" href="{{ url_for('static', filename='icons/app-192.png') }}">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" crossorigin="anonymous" />
   <style>
+    :root { --scale: 1; }
     body {
       min-height: 100vh;
       background: linear-gradient(160deg, #e3f2fd 0%, #f0f4f8 100%);
       padding: 12px 12px 32px;
       font-family: 'Segoe UI', sans-serif;
+      font-size: calc(1rem * var(--scale));
     }
+    body.text-lg  { --scale: 1.18; }
+    body.text-xl  { --scale: 1.38; }
     .scan-card {
       max-width: 460px;
       margin: 0 auto;
@@ -20,18 +31,31 @@
       box-shadow: 0 6px 32px rgba(0,0,0,0.12);
     }
     .scan-header {
-      padding: 22px 20px 18px;
+      padding: 18px 20px 16px;
       text-align: center;
+      position: relative;
     }
     .scan-header .patient-name {
-      font-size: 1.4rem;
+      font-size: calc(1.4rem * var(--scale));
       font-weight: 700;
       opacity: .95;
     }
     .scan-header .sub {
-      font-size: 0.88rem;
-      opacity: .75;
+      font-size: calc(0.88rem * var(--scale));
+      opacity: .8;
       margin-top: 2px;
+    }
+    .text-size-btn {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      border: 1px solid rgba(255,255,255,.6);
+      background: rgba(255,255,255,.15);
+      color: #fff;
+      border-radius: 8px;
+      padding: 2px 10px;
+      font-size: 0.9rem;
+      line-height: 1.5;
     }
     .drug-grid {
       display: flex;
@@ -66,13 +90,13 @@
       filter: drop-shadow(0 1px 2px rgba(0,0,0,.3));
     }
     .drug-card .drug-name {
-      font-size: 0.75rem;
+      font-size: calc(0.75rem * var(--scale));
       color: #444;
       margin-top: 6px;
       line-height: 1.3;
     }
     .drug-card .drug-count {
-      font-size: 1.4rem;
+      font-size: calc(1.4rem * var(--scale));
       font-weight: 700;
       color: #1b5e20;
       margin-top: 2px;
@@ -80,7 +104,7 @@
     .confirm-btn {
       width: 100%;
       padding: 20px;
-      font-size: 1.35rem;
+      font-size: calc(1.35rem * var(--scale));
       font-weight: 700;
       border-radius: 14px;
       letter-spacing: 0.02em;
@@ -101,37 +125,72 @@
       from { transform: scale(0); opacity: 0; }
       to   { transform: scale(1); opacity: 1; }
     }
-    .adherence-block {
+    .info-block {
       background: #f8f9fa;
       border-radius: 14px;
       padding: 14px 18px;
-      text-align: center;
     }
     .adherence-pct {
-      font-size: 1.8rem;
+      font-size: calc(1.8rem * var(--scale));
       font-weight: 800;
       line-height: 1;
       white-space: nowrap;
     }
     .progress-label {
-      font-size: 0.85rem;
+      font-size: calc(0.85rem * var(--scale));
       color: #555;
     }
-    .overdue-badge { font-size: 0.82rem; }
+    .streak-chip {
+      background: #fff3e0;
+      border: 1px solid #ffcc80;
+      border-radius: 999px;
+      padding: 4px 14px;
+      font-size: calc(0.9rem * var(--scale));
+      font-weight: 600;
+      color: #e65100;
+      display: inline-block;
+    }
+    .phase-chip {
+      border-radius: 999px;
+      padding: 4px 14px;
+      font-size: calc(0.85rem * var(--scale));
+      display: inline-block;
+    }
+    .overdue-badge { font-size: calc(0.82rem * var(--scale)); }
+    .catchup-block {
+      background: #fffbe6;
+      border: 1px solid #ffe58f;
+      border-radius: 14px;
+      padding: 14px 16px;
+    }
+    .appointment-block {
+      background: #e8f0fe;
+      border-radius: 14px;
+      padding: 14px 18px;
+    }
     .symptom-block {
       background: #fff8f0;
       border-radius: 14px;
       padding: 14px 16px;
     }
-    .symptom-option { font-size: 0.92rem; }
+    .symptom-option { font-size: calc(0.92rem * var(--scale)); }
+    .symptom-option .form-check-input { width: 1.3em; height: 1.3em; margin-top: .15em; }
+    .symptom-option .form-check-label { padding-left: .35em; }
     .report-item {
       background: #f8f9fa;
       border-radius: 10px;
       padding: 10px 12px;
-      font-size: 0.85rem;
+      font-size: calc(0.85rem * var(--scale));
       text-align: left;
     }
     .report-item .auto-response { white-space: pre-line; }
+    .reply-banner { white-space: pre-line; }
+    details.help-block summary {
+      cursor: pointer;
+      font-weight: 600;
+      font-size: calc(0.92rem * var(--scale));
+    }
+    details.help-block p { font-size: calc(0.86rem * var(--scale)); }
   </style>
 </head>
 <body>
@@ -139,8 +198,16 @@
 
     {# ===== Header ===== #}
     <div class="scan-header bg-primary text-white">
+      <button type="button" class="text-size-btn" onclick="cycleTextSize()" aria-label="ปรับขนาดตัวอักษร">ก+</button>
       <div class="patient-name">{{ patient.name }}</div>
       <div class="sub">วันที่ {{ today.strftime('%d/%m/%Y') }}</div>
+      {% if progress.phase %}
+      <div class="mt-2">
+        <span class="phase-chip {% if progress.phase == 'intensive' %}bg-warning text-dark{% else %}bg-light text-primary{% endif %}">
+          {{ progress.phase_label }}
+        </span>
+      </div>
+      {% endif %}
     </div>
 
     {# ===== Flash messages ===== #}
@@ -156,12 +223,24 @@
     {% endif %}
     {% endwith %}
 
+    {# ===== New pharmacist reply (top priority) ===== #}
+    {% if new_replies %}
+    <div class="px-3 pt-3">
+      {% for report in new_replies %}
+      <div class="alert alert-success mb-2 reply-banner" role="alert">
+        <strong>💬 เภสัชกรตอบกลับเรื่องที่คุณแจ้งไว้แล้ว</strong><br>
+        {{ report.pharmacist_reply }}
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
     {% if today_dose and today_dose.taken %}
     {# ===== Already taken ===== #}
     <div class="card-body text-center py-5 px-3">
       <div class="success-icon mb-2">&#10004;</div>
       <h2 class="mb-1 fw-bold">กินยาแล้ววันนี้!</h2>
-      <p class="text-muted mb-1" style="font-size:.95rem;">เวลา {{ today_dose.taken_time.strftime('%H:%M น.') if today_dose.taken_time else '-' }}</p>
+      <p class="text-muted mb-1">เวลา {{ today_dose.taken_time.strftime('%H:%M น.') if today_dose.taken_time else '-' }}</p>
       <div class="drug-grid my-4">
         {% for name, count in today_dose.medications.items() %}
         <div class="drug-card">
@@ -174,13 +253,13 @@
         </div>
         {% endfor %}
       </div>
-      <p class="text-success fw-semibold mb-0" style="font-size:1rem;">ขอบคุณที่รักษาต่อเนื่อง &#128522;</p>
+      <p class="text-success fw-semibold mb-0">ขอบคุณที่รักษาต่อเนื่อง &#128522;</p>
     </div>
 
-    {% elif today_dose and not today_dose.taken %}
+    {% elif today_dose and today_dose.medications %}
     {# ===== Not yet taken ===== #}
     <div class="card-body text-center px-3 pt-4">
-      <p class="text-muted mb-3" style="font-size:.95rem;">รายการยาที่ต้องกินวันนี้</p>
+      <p class="text-muted mb-3">รายการยาที่ต้องกินวันนี้</p>
       <div class="drug-grid mb-5">
         {% for name, count in today_dose.medications.items() %}
         <div class="drug-card">
@@ -199,7 +278,15 @@
           &#10004;&ensp;กินยาแล้ว
         </button>
       </form>
-      <p class="text-muted mt-2" style="font-size:0.82rem;">กดปุ่มเพื่อยืนยันว่ากินยาครบแล้ว</p>
+      <p class="text-muted mt-2" style="font-size:calc(0.82rem * var(--scale));">กดปุ่มเพื่อยืนยันว่ากินยาครบแล้ว</p>
+    </div>
+
+    {% elif today_dose %}
+    {# ===== Medication stopped for today ===== #}
+    <div class="card-body text-center py-5 px-3">
+      <div style="font-size:4rem;">&#9995;</div>
+      <h4 class="mt-3 mb-1">วันนี้หยุดยา</h4>
+      <p class="text-muted">เจ้าหน้าที่กำหนดให้หยุดยาในวันนี้ ไม่ต้องกินยา</p>
     </div>
 
     {% else %}
@@ -207,14 +294,85 @@
     <div class="card-body text-center py-5 px-3">
       <div style="font-size:4rem;">&#128138;</div>
       <h4 class="mt-3 mb-1">ไม่มียาวันนี้</h4>
-      <p class="text-muted" style="font-size:.95rem;">ไม่มีกำหนดกินยาสำหรับวันที่ {{ today.strftime('%d/%m/%Y') }}</p>
+      <p class="text-muted">ไม่มีกำหนดกินยาสำหรับวันที่ {{ today.strftime('%d/%m/%Y') }}</p>
+    </div>
+    {% endif %}
+
+    {# ===== Catch-up for forgotten confirmations ===== #}
+    {% if missed_doses %}
+    <div class="px-3 pb-3">
+      <div class="catchup-block">
+        <div class="fw-semibold mb-1">ลืมกดยืนยันหรือเปล่า?</div>
+        <p class="text-muted mb-2" style="font-size:calc(0.85rem * var(--scale));">
+          ถ้าคุณกินยาในวันเหล่านี้ไปแล้ว กดยืนยันย้อนหลังได้เลย
+        </p>
+        {% for dose in missed_doses %}
+        <form method="post" action="{{ url_for('scan.scan_catchup', token=patient.scan_token) }}" class="d-flex align-items-center justify-content-between gap-2 mb-2">
+          <input type="hidden" name="date" value="{{ dose.date.strftime('%Y-%m-%d') }}">
+          <span>{{ dose.date.strftime('%d/%m/%Y') }}</span>
+          <button type="submit" class="btn btn-outline-success btn-sm">กินยาแล้ว ✓</button>
+        </form>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+    {# ===== Treatment progress ===== #}
+    {% if progress.total_days > 0 %}
+    <div class="px-3 pb-3">
+      <div class="info-block">
+        <div class="d-flex justify-content-between align-items-center mb-1">
+          <span class="progress-label">ความคืบหน้าการรักษา</span>
+          <span class="progress-label fw-semibold">วันที่ {{ progress.day_number }} จาก {{ progress.total_days }}</span>
+        </div>
+        <div class="progress mb-2" style="height:9px; border-radius:6px;">
+          <div class="progress-bar bg-primary" style="width:{{ progress.pct }}%;"></div>
+        </div>
+        <div class="progress-label">
+          {% if progress.days_left > 0 %}
+          เหลืออีก <strong>{{ progress.days_left }}</strong> วัน
+          {% if progress.end_date %}(ครบกำหนด {{ progress.end_date.strftime('%d/%m/%Y') }}){% endif %}
+          {% else %}
+          ครบกำหนดการรักษาแล้ว กรุณาพบเจ้าหน้าที่เพื่อสรุปผล
+          {% endif %}
+        </div>
+        {% if progress.days_to_phase_change %}
+        <div class="progress-label mt-1">
+          อีก {{ progress.days_to_phase_change }} วันจะครบระยะเข้มข้น แล้วยาจะลดลงเหลือ 2 ชนิด
+        </div>
+        {% endif %}
+        {% if streak > 0 %}
+        <div class="mt-2 text-center">
+          <span class="streak-chip">🔥 กินยาต่อเนื่อง {{ streak }} วันติดต่อกัน</span>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
+
+    {# ===== Next appointment ===== #}
+    {% if patient.next_appointment %}
+    <div class="px-3 pb-3">
+      <div class="appointment-block d-flex align-items-center gap-3">
+        <div style="font-size:1.8rem;">📅</div>
+        <div>
+          <div class="fw-semibold">นัดครั้งถัดไป {{ patient.next_appointment.strftime('%d/%m/%Y') }}</div>
+          <div class="progress-label">
+            {% if days_to_appointment > 1 %}อีก {{ days_to_appointment }} วัน
+            {% elif days_to_appointment == 1 %}พรุ่งนี้
+            {% elif days_to_appointment == 0 %}<span class="text-danger fw-semibold">วันนี้ — อย่าลืมไปพบเจ้าหน้าที่</span>
+            {% else %}<span class="text-danger fw-semibold">เลยนัดมาแล้ว {{ -days_to_appointment }} วัน กรุณาติดต่อคลินิก</span>
+            {% endif %}
+          </div>
+        </div>
+      </div>
     </div>
     {% endif %}
 
     {# ===== Adherence summary ===== #}
     {% if stats.total_past > 0 %}
-    <div class="px-3 pb-4 pt-1">
-      <div class="adherence-block">
+    <div class="px-3 pb-3">
+      <div class="info-block">
         <div class="row align-items-center">
           <div class="col-4 text-center">
             <div class="adherence-pct {% if stats.adherence_pct >= 90 %}text-success{% elif stats.adherence_pct >= 70 %}text-warning{% else %}text-danger{% endif %}">
@@ -246,9 +404,9 @@
         </button>
         <div class="collapse mt-3" id="symptomForm">
           <form method="post" action="{{ url_for('scan.scan_report', token=patient.scan_token) }}">
-            <p class="mb-2" style="font-size:0.9rem;">เลือกอาการที่พบ:</p>
+            <p class="mb-2">เลือกอาการที่พบ:</p>
             {% for key, info in symptom_categories.items() %}
-            <div class="form-check symptom-option mb-1">
+            <div class="form-check symptom-option mb-2">
               <input class="form-check-input" type="radio" name="category"
                      id="symptom_{{ key }}" value="{{ key }}" required>
               <label class="form-check-label" for="symptom_{{ key }}">
@@ -264,10 +422,27 @@
       </div>
     </div>
 
+    {# ===== Self-care help ===== #}
+    <div class="px-3 pb-3">
+      <details class="help-block info-block">
+        <summary>ลืมกินยาทำอย่างไร?</summary>
+        <p class="mb-1 mt-2">
+          ถ้านึกขึ้นได้ในวันเดียวกัน ให้กินทันทีที่นึกได้ แล้วกดยืนยันตามปกติ
+        </p>
+        <p class="mb-1">
+          ถ้าข้ามไปแล้วทั้งวัน <strong>ห้ามกินยาสองเท่าเพื่อชดเชย</strong>
+          ให้กินมื้อถัดไปตามปกติ และแจ้งเจ้าหน้าที่ในนัดครั้งหน้า
+        </p>
+        <p class="mb-0">
+          การกินยาไม่ครบทำให้เชื้อดื้อยา — พยายามกินให้ครบทุกวันจนจบการรักษา
+        </p>
+      </details>
+    </div>
+
     {# ===== Recent symptom reports ===== #}
     {% if recent_reports %}
     <div class="px-3 pb-4">
-      <p class="fw-semibold mb-2" style="font-size:0.95rem;">ประวัติการแจ้งอาการ</p>
+      <p class="fw-semibold mb-2">ประวัติการแจ้งอาการ</p>
       {% for report in recent_reports %}
       <div class="report-item mb-2">
         <div class="d-flex justify-content-between">
@@ -278,12 +453,12 @@
         <div class="text-muted mt-1">{{ report.detail }}</div>
         {% endif %}
         {% if report.auto_response %}
-        <div class="alert {% if report.category in symptom_categories and symptom_categories[report.category].severe %}alert-danger{% else %}alert-info{% endif %} auto-response mt-2 mb-0 py-2 px-2" style="font-size:0.83rem;">
+        <div class="alert {% if report.category in symptom_categories and symptom_categories[report.category].severe %}alert-danger{% else %}alert-info{% endif %} auto-response mt-2 mb-0 py-2 px-2">
           {{ report.auto_response }}
         </div>
         {% endif %}
         {% if report.pharmacist_reply %}
-        <div class="alert alert-success mt-2 mb-0 py-2 px-2" style="font-size:0.83rem;">
+        <div class="alert alert-success mt-2 mb-0 py-2 px-2">
           <strong>คำตอบจากเภสัชกร ({{ report.replied_at.strftime('%d/%m %H:%M') if report.replied_at else '' }}):</strong><br>
           {{ report.pharmacist_reply }}
         </div>
@@ -293,7 +468,28 @@
     </div>
     {% endif %}
 
+    {# ===== Add to home screen hint ===== #}
+    <div class="px-3 pb-4">
+      <p class="text-muted text-center mb-0" style="font-size:calc(0.78rem * var(--scale));">
+        💡 เพิ่มหน้านี้ไว้ที่หน้าจอโทรศัพท์ได้ จะได้ไม่ต้องสแกน QR ทุกวัน
+      </p>
+    </div>
+
   </div>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js" crossorigin="anonymous"></script>
+  <script>
+  // Larger text for older patients; the choice sticks on this device.
+  var SIZES = ['', 'text-lg', 'text-xl'];
+  function applyTextSize(index) {
+    document.body.classList.remove('text-lg', 'text-xl');
+    if (SIZES[index]) document.body.classList.add(SIZES[index]);
+  }
+  function cycleTextSize() {
+    var next = ((parseInt(localStorage.getItem('tb_text_size') || '0', 10) + 1) % SIZES.length);
+    localStorage.setItem('tb_text_size', next);
+    applyTextSize(next);
+  }
+  applyTextSize(parseInt(localStorage.getItem('tb_text_size') || '0', 10));
+  </script>
 </body>
 </html>

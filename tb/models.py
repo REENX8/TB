@@ -24,12 +24,36 @@ class Patient(db.Model):
     phone = db.Column(db.String(20), nullable=True)
     notes = db.Column(db.Text, nullable=True)
     outcome = db.Column(db.String(30), nullable=True, default="")
+    # Length of the intensive phase in days. NULL means the schedule uses a
+    # single regimen throughout (legacy behaviour / custom regimens).
+    intensive_days = db.Column(db.Integer, nullable=True)
+    # Free-text drug allergies, one per line, matched against regimen drugs.
+    allergies = db.Column(db.Text, nullable=True)
+    # Comma-separated COMORBIDITY_OPTIONS keys (hiv, dm, ckd, ...).
+    comorbidities = db.Column(db.String(255), nullable=True)
+    next_appointment = db.Column(db.Date, nullable=True)
     doses = db.relationship(
         "MedicationDose", backref="patient", cascade="all, delete-orphan"
     )
     symptom_reports = db.relationship(
         "SymptomReport", backref="patient", cascade="all, delete-orphan"
     )
+
+    @property
+    def comorbidity_keys(self) -> list[str]:
+        if not self.comorbidities:
+            return []
+        return [k for k in (s.strip() for s in self.comorbidities.split(",")) if k]
+
+    @property
+    def allergy_list(self) -> list[str]:
+        if not self.allergies:
+            return []
+        return [
+            line.strip()
+            for line in self.allergies.replace(",", "\n").splitlines()
+            if line.strip()
+        ]
 
     def __repr__(self) -> str:
         return f"<Patient {self.id} {self.name}>"
@@ -45,6 +69,10 @@ class MedicationDose(db.Model):
     medications_json = db.Column(db.Text, nullable=False)
     taken = db.Column(db.Boolean, default=False, nullable=False)
     taken_time = db.Column(db.DateTime, nullable=True)
+    # Who recorded the dose: "patient" (QR scan on the day), "patient_late"
+    # (patient catch-up confirmation) or "staff" (DOT / staff entry).
+    taken_source = db.Column(db.String(20), nullable=True)
+    taken_by = db.Column(db.String(60), nullable=True)
 
     @property
     def medications(self) -> dict:
@@ -83,6 +111,9 @@ class SymptomReport(db.Model):
     pharmacist_reply = db.Column(db.Text, nullable=True)
     replied_by = db.Column(db.String(60), nullable=True)
     replied_at = db.Column(db.DateTime, nullable=True)
+    # Set the first time the patient opens their scan page after a reply —
+    # lets pharmacists see whether their answer actually reached the patient.
+    reply_seen_at = db.Column(db.DateTime, nullable=True)
 
     __table_args__ = (
         db.Index("ix_symptom_patient_reported", "patient_id", "reported_at"),

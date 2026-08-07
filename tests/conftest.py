@@ -107,9 +107,12 @@ def frozen_today(monkeypatch):
         "tb.time_utils",
         "tb.adherence",
         "tb.schedule",
+        "tb.treatment",
         "tb.patient.routes",
         "tb.scan.routes",
         "tb.report.routes",
+        "tb.symptom.routes",
+        "tb.tasks.routes",
     ):
         monkeypatch.setattr(f"{mod}.today_th", _today, raising=False)
     return fixed
@@ -138,18 +141,24 @@ def make_patient(app):
         phone=None,
         notes=None,
         outcome="",
+        intensive_days=None,
+        allergies=None,
+        comorbidities=None,
+        next_appointment=None,
     ):
         patient = Patient(
             name=name, hn=hn, age=age, tb_no=tb_no, weight=weight,
             tb_type=tb_type, start_date=start_date,
             custom_regimen=custom_regimen, phone=phone, notes=notes,
-            outcome=outcome,
+            outcome=outcome, intensive_days=intensive_days,
+            allergies=allergies, comorbidities=comorbidities,
+            next_appointment=next_appointment,
         )
         db.session.add(patient)
         db.session.commit()
         patient.scan_token = make_patient_token(patient.id)
         db.session.commit()
-        generate_schedule(patient, days=days)
+        generate_schedule(patient, days=days, intensive_days=intensive_days)
         created.append(patient)
         return patient
 

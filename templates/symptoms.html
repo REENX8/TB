@@ -1,21 +1,34 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-  <h4 class="mb-0">การแจ้งอาการไม่พึงประสงค์</h4>
-  <form method="get" class="d-flex gap-2">
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+  <h4 class="mb-0">
+    การแจ้งอาการไม่พึงประสงค์
+    {% if patient %}<small class="text-muted fs-6">— {{ patient.name }} (HN: {{ patient.hn }})</small>{% endif %}
+  </h4>
+  <form method="get" class="d-flex gap-2 align-items-center">
+    {% if patient %}<input type="hidden" name="patient_id" value="{{ patient.id }}">{% endif %}
     <select class="form-select form-select-sm" name="status" onchange="this.form.submit()">
       <option value="" {% if not status %}selected{% endif %}>ใหม่ + ตอบแล้ว</option>
       {% for key, label in status_labels.items() %}
       <option value="{{ key }}" {% if status == key %}selected{% endif %}>{{ label }}</option>
       {% endfor %}
     </select>
+    <div class="form-check form-switch text-nowrap mb-0">
+      <input class="form-check-input" type="checkbox" id="severe" name="severe" value="1"
+             {% if severe_only %}checked{% endif %} onchange="this.form.submit()">
+      <label class="form-check-label" for="severe"><small>เฉพาะอาการรุนแรง</small></label>
+    </div>
+    {% if patient %}
+    <a href="{{ url_for('symptom.list_symptoms') }}" class="btn btn-sm btn-outline-secondary text-nowrap">ดูทุกราย</a>
+    {% endif %}
   </form>
 </div>
 
-{% if reports %}
-{% for report in reports %}
+{% if rows %}
+{% for row in rows %}
+{% set report = row.report %}
 {% set info = symptom_categories.get(report.category) %}
-<div class="card mb-3 {% if info and info.severe %}border-danger{% endif %}">
+<div class="card mb-3 {% if info and info.severe and report.status != 'resolved' %}border-danger{% elif row.waiting_hours >= sla_hours %}border-warning{% endif %}">
   <div class="card-body">
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
       <div>
@@ -25,13 +38,37 @@
         <span class="badge {% if report.status == 'new' %}bg-danger{% elif report.status == 'replied' %}bg-warning text-dark{% else %}bg-secondary{% endif %} ms-1">
           {{ status_labels.get(report.status, report.status) }}
         </span>
+        {% if report.status == 'new' %}
+        <span class="badge {% if row.waiting_hours >= sla_hours %}bg-danger{% else %}bg-light text-dark border{% endif %} ms-1">
+          รอตอบ {{ row.waiting_hours }} ชม.
+        </span>
+        {% endif %}
+        {% if report.pharmacist_reply %}
+        <span class="badge ms-1 {% if report.reply_seen_at %}bg-success{% else %}bg-light text-dark border{% endif %}">
+          {% if report.reply_seen_at %}ผู้ป่วยอ่านแล้ว ✓{% else %}ผู้ป่วยยังไม่เปิดอ่าน{% endif %}
+        </span>
+        {% endif %}
         <div class="text-muted small mt-1">
           ผู้ป่วย:
           <a href="{{ url_for('view_patient', id=report.patient.id) }}">
             {{ report.patient.name }} (HN: {{ report.patient.hn }})
           </a>
+          {% if report.patient.phone %}
+          · <a href="tel:{{ report.patient.phone }}">📞 {{ report.patient.phone }}</a>
+          {% endif %}
+          · <a href="{{ url_for('symptom.list_symptoms', patient_id=report.patient.id) }}">ประวัติแจ้งอาการ</a>
           — แจ้งเมื่อ {{ format_datetime(report.reported_at) }}
         </div>
+        {% if report.patient.allergy_list or report.patient.comorbidity_keys %}
+        <div class="small mt-1">
+          {% for allergy in report.patient.allergy_list %}
+          <span class="badge bg-danger">แพ้ {{ allergy }}</span>
+          {% endfor %}
+          {% for key in report.patient.comorbidity_keys %}
+          <span class="badge bg-secondary">{{ comorbidity_options.get(key, key) }}</span>
+          {% endfor %}
+        </div>
+        {% endif %}
       </div>
     </div>
     {% if report.detail %}
@@ -43,16 +80,36 @@
       {{ report.pharmacist_reply }}
     </div>
     {% endif %}
-    <div class="d-flex gap-2 mt-2 flex-wrap">
+    <div class="mt-2">
       {% if session.get('staff_role', 'admin') in ('admin', 'pharmacist') %}
-      <form method="post" action="{{ url_for('symptom.reply_symptom', id=report.id) }}" class="d-flex gap-2 flex-grow-1">
+      <form method="post" action="{{ url_for('symptom.reply_symptom', id=report.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <input type="text" class="form-control form-control-sm" name="reply"
-               placeholder="ตอบกลับผู้ป่วย..." required>
-        <button type="submit" class="btn btn-sm btn-primary text-nowrap">ตอบกลับ</button>
+        <div class="d-flex flex-wrap gap-1 mb-2">
+          {% for template in row.quick_replies %}
+          <button type="button" class="btn btn-sm btn-outline-secondary text-start"
+                  style="font-size:0.78rem; max-width:100%;"
+                  onclick="useTemplate(this, {{ template|tojson }})">
+            {{ template[:48] }}{% if template|length > 48 %}…{% endif %}
+          </button>
+          {% endfor %}
+        </div>
+        <textarea class="form-control form-control-sm mb-2" name="reply" rows="2"
+                  placeholder="ตอบกลับผู้ป่วย..." required></textarea>
+        <div class="d-flex gap-2 align-items-center flex-wrap">
+          <button type="submit" class="btn btn-sm btn-primary">ส่งคำตอบ</button>
+          <div class="form-check mb-0">
+            <input class="form-check-input" type="checkbox" name="resolve" value="on" id="resolve_{{ report.id }}">
+            <label class="form-check-label small" for="resolve_{{ report.id }}">ปิดเรื่องพร้อมกัน</label>
+          </div>
+          {% if report.status != 'resolved' %}
+          <button type="submit" class="btn btn-sm btn-outline-secondary ms-auto"
+                  formaction="{{ url_for('symptom.resolve_symptom', id=report.id) }}" formnovalidate>
+            ปิดเรื่องโดยไม่ตอบ
+          </button>
+          {% endif %}
+        </div>
       </form>
-      {% endif %}
-      {% if report.status != 'resolved' %}
+      {% elif report.status != 'resolved' %}
       <form method="post" action="{{ url_for('symptom.resolve_symptom', id=report.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button type="submit" class="btn btn-sm btn-outline-secondary">ปิดเรื่อง</button>
@@ -69,7 +126,7 @@
     {% for p in pagination.iter_pages() %}
     {% if p %}
     <li class="page-item {% if p == pagination.page %}active{% endif %}">
-      <a class="page-link" href="{{ url_for('symptom.list_symptoms', page=p, status=status) }}">{{ p }}</a>
+      <a class="page-link" href="{{ url_for('symptom.list_symptoms', page=p, status=status, severe='1' if severe_only else None, patient_id=patient.id if patient else None) }}">{{ p }}</a>
     </li>
     {% else %}
     <li class="page-item disabled"><span class="page-link">…</span></li>
@@ -82,4 +139,13 @@
 {% else %}
 <div class="alert alert-info">ไม่มีรายการแจ้งอาการ</div>
 {% endif %}
+
+<script>
+// Fill the reply box from a template so pharmacists can edit before sending.
+function useTemplate(button, text) {
+  var box = button.closest('form').querySelector('textarea[name="reply"]');
+  box.value = text;
+  box.focus();
+}
+</script>
 {% endblock %}

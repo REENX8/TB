@@ -5,7 +5,13 @@ from datetime import date
 
 from flask import Flask, session
 
-from tb.constants import DRUG_IMAGES, INJECTABLE_DRUGS, THAI_MONTHS
+from tb.constants import (
+    DOSE_SOURCE_BADGES,
+    DOSE_SOURCE_LABELS,
+    DRUG_IMAGES,
+    INJECTABLE_DRUGS,
+    THAI_MONTHS,
+)
 from tb.time_utils import today_th
 
 
@@ -37,6 +43,8 @@ def register(app: Flask) -> None:
             today_th=today_th,
             drug_images=DRUG_IMAGES,
             injectable_drugs=INJECTABLE_DRUGS,
+            dose_source_labels=DOSE_SOURCE_LABELS,
+            dose_source_badges=DOSE_SOURCE_BADGES,
             new_symptom_count=_new_symptom_count(),
         )
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 
 from tb.audit import log_audit
 from tb.extensions import db
@@ -25,6 +25,9 @@ def mark_dose(id: int, dose_id: int):
     if not dose.taken:
         dose.taken = True
         dose.taken_time = datetime.now(TZ_THAI).replace(tzinfo=None)
+        # DOT traceability: remember that staff — not the patient — confirmed.
+        dose.taken_source = "staff"
+        dose.taken_by = session.get("staff_user")
         db.session.commit()
         log_audit("MARK_DOSE", patient=dose.patient, detail=f"วันที่ {dose.date}")
         flash(
@@ -43,6 +46,8 @@ def unmark_dose(id: int, dose_id: int):
     dose = MedicationDose.query.filter_by(id=dose_id, patient_id=id).first_or_404()
     dose.taken = False
     dose.taken_time = None
+    dose.taken_source = None
+    dose.taken_by = None
     db.session.commit()
     log_audit("UNMARK_DOSE", patient=dose.patient, detail=f"วันที่ {dose.date}")
     flash(

@@ -34,6 +34,59 @@
 </div>
 {% endif %}
 
+{# ---------- Clinical safety alerts ---------- #}
+{% if clinical_alerts %}
+<div class="mb-3">
+  {% for alert in clinical_alerts %}
+  <div class="alert alert-{{ alert.level }} py-2 px-3 mb-2 d-flex gap-2">
+    <span>{% if alert.level == 'danger' %}&#9940;{% elif alert.level == 'warning' %}&#9888;{% else %}&#8505;{% endif %}</span>
+    <span><strong>{{ alert.title }}:</strong> {{ alert.text }}</span>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{# ---------- Follow-up milestones ---------- #}
+{% set due_milestones = milestones | selectattr('due_soon') | list %}
+{% if due_milestones %}
+<div class="alert alert-info py-2 px-3 mb-3">
+  <strong>🧪 ครบกำหนดตรวจติดตาม:</strong>
+  {% for m in due_milestones %}
+  <span class="badge bg-light text-dark ms-1">{{ m.label }} — {{ m.date.strftime('%d/%m/%Y') }}{% if m.days_until == 0 %} (วันนี้){% else %} (อีก {{ m.days_until }} วัน){% endif %}</span>
+  {% endfor %}
+</div>
+{% endif %}
+
+{# ---------- Treatment progress ---------- #}
+{% if progress.total_days > 0 %}
+<div class="card mb-3">
+  <div class="card-body py-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+      <div>
+        <span class="fw-semibold">ความคืบหน้าการรักษา</span>
+        <span class="text-muted ms-2">วันที่ {{ progress.day_number }} จาก {{ progress.total_days }}
+          {% if progress.end_date %}(ครบกำหนด {{ progress.end_date.strftime('%Y-%m-%d') }}){% endif %}
+        </span>
+      </div>
+      <div class="d-flex gap-2 align-items-center flex-wrap">
+        {% if progress.phase %}
+        <span class="badge {% if progress.phase == 'intensive' %}bg-warning text-dark{% else %}bg-info text-dark{% endif %}">{{ progress.phase_label }}</span>
+        {% endif %}
+        {% if progress.days_to_phase_change %}
+        <small class="text-muted">อีก {{ progress.days_to_phase_change }} วันเข้าระยะต่อเนื่อง</small>
+        {% endif %}
+        {% if streak > 0 %}
+        <span class="badge bg-light text-dark border">🔥 ต่อเนื่อง {{ streak }} วัน</span>
+        {% endif %}
+      </div>
+    </div>
+    <div class="progress" style="height:8px;">
+      <div class="progress-bar bg-primary" style="width: {{ progress.pct }}%;"></div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
 {# ---------- Today's dose quick card ---------- #}
 {% if today_dose %}
 <div class="card today-card mb-3">
@@ -74,6 +127,20 @@
         {% if patient.phone %}
         <p class="mb-1">เบอร์โทร: <a href="tel:{{ patient.phone }}">{{ patient.phone }}</a></p>
         {% endif %}
+        {% if patient.allergy_list %}
+        <p class="mb-1">แพ้ยา:
+          {% for allergy in patient.allergy_list %}
+          <span class="badge bg-danger">{{ allergy }}</span>
+          {% endfor %}
+        </p>
+        {% endif %}
+        {% if patient.comorbidity_keys %}
+        <p class="mb-1">โรคร่วม:
+          {% for key in patient.comorbidity_keys %}
+          <span class="badge bg-secondary">{{ comorbidity_options.get(key, key) }}</span>
+          {% endfor %}
+        </p>
+        {% endif %}
         {% if patient.notes %}
         <div class="mt-2 p-2 bg-light rounded" style="font-size:0.88rem; white-space:pre-wrap;">{{ patient.notes }}</div>
         {% endif %}
@@ -104,6 +171,32 @@
         <div class="progress mt-2" style="height: 8px;">
           <div class="progress-bar {% if stats.adherence_pct >= 90 %}bg-success{% elif stats.adherence_pct >= 70 %}bg-warning{% else %}bg-danger{% endif %}" style="width: {{ stats.adherence_pct }}%;"></div>
         </div>
+        <hr>
+        <h6>วันนัดครั้งถัดไป</h6>
+        {% if patient.next_appointment %}
+        {% set days_left = (patient.next_appointment - today).days %}
+        <p class="mb-2">
+          <span class="badge {% if days_left < 0 %}bg-danger{% elif days_left <= 1 %}bg-warning text-dark{% else %}bg-primary{% endif %}">
+            {{ patient.next_appointment.strftime('%Y-%m-%d') }}
+          </span>
+          <small class="text-muted ms-1">
+            {% if days_left < 0 %}เลยนัด {{ -days_left }} วัน
+            {% elif days_left == 0 %}วันนี้
+            {% elif days_left == 1 %}พรุ่งนี้
+            {% else %}อีก {{ days_left }} วัน{% endif %}
+          </small>
+        </p>
+        {% else %}
+        <p class="text-muted mb-2"><small>ยังไม่ได้กำหนดวันนัด</small></p>
+        {% endif %}
+        {% if not patient.archived %}
+        <form method="post" action="{{ url_for('patient.set_appointment', id=patient.id) }}" class="d-flex gap-1 mb-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="date" name="next_appointment" class="form-control form-control-sm"
+                 value="{{ patient.next_appointment.strftime('%Y-%m-%d') if patient.next_appointment else '' }}">
+          <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">บันทึกนัด</button>
+        </form>
+        {% endif %}
         <hr>
         {% if not patient.archived %}
         <a href="{{ url_for('edit_patient', id=patient.id) }}" class="btn btn-sm btn-outline-secondary w-100 mb-2">แก้ไขข้อมูลผู้ป่วย</a>
@@ -218,6 +311,10 @@
           {% if dose.taken %}
             <span class="badge bg-success">กินแล้ว</span>
             <small class="text-muted">{{ dose.taken_time.strftime('%Y-%m-%d %H:%M') if dose.taken_time else '' }}</small>
+            {% if dose.taken_source in dose_source_badges %}
+            {% set badge = dose_source_badges[dose.taken_source] %}
+            <span class="badge {{ badge[0] }}" title="{{ dose_source_labels.get(dose.taken_source, '') }}{% if dose.taken_by %} — {{ dose.taken_by }}{% endif %}">{{ badge[1] }}</span>
+            {% endif %}
           {% elif not dose.medications %}
             <span class="badge bg-secondary">หยุดยา</span>
           {% elif dose.date < today %}

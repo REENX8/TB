@@ -23,8 +23,33 @@ from tb.extensions import db
 from tb.models import MedicationDose, Patient
 from tb.security import staff_required
 from tb.time_utils import safe_year_month, today_th
+from tb.treatment import get_due_milestones_bulk
 
 bp = Blueprint("report", __name__)
+
+# Patients with a visit inside this window show up as "นัดเร็ว ๆ นี้".
+APPOINTMENT_LOOKAHEAD_DAYS = 7
+
+
+def collect_appointments(patients: list, today: date) -> dict:
+    """Split patients into overdue / today / upcoming clinic visits."""
+    overdue, due_today, upcoming = [], [], []
+    for patient in patients:
+        appointment = patient.next_appointment
+        if not appointment:
+            continue
+        days_until = (appointment - today).days
+        entry = {"patient": patient, "date": appointment, "days_until": days_until}
+        if days_until < 0:
+            overdue.append(entry)
+        elif days_until == 0:
+            due_today.append(entry)
+        elif days_until <= APPOINTMENT_LOOKAHEAD_DAYS:
+            upcoming.append(entry)
+    overdue.sort(key=lambda e: e["date"])
+    due_today.sort(key=lambda e: e["patient"].name)
+    upcoming.sort(key=lambda e: e["date"])
+    return {"overdue": overdue, "today": due_today, "upcoming": upcoming}
 
 
 @bp.route("/dashboard")
@@ -56,6 +81,12 @@ def dashboard():
 
     at_risk = get_at_risk_patients(patients, stats_map, today)
     tb_type_stats = get_tb_type_stats(patients, stats_map)
+    appointments = collect_appointments(patients, today)
+    milestones_due = {
+        pid: items
+        for pid, items in get_due_milestones_bulk(patients, today).items()
+        if items
+    }
 
     return render_template(
         "dashboard.html", rows=rows, today=today,
@@ -64,6 +95,22 @@ def dashboard():
         scheduled_today_count=len(today_doses),
         at_risk=at_risk,
         tb_type_stats=tb_type_stats,
+        appointments=appointments,
+        milestones_due=milestones_due,
+        patients_by_id={p.id: p for p in patients},
+    )
+
+
+@bp.route("/dashboard/appointments")
+@staff_required
+def dashboard_appointments():
+    today = today_th()
+    patients = Patient.query.filter_by(archived=False).order_by(Patient.id).all()
+    return render_template(
+        "appointments.html",
+        appointments=collect_appointments(patients, today),
+        lookahead_days=APPOINTMENT_LOOKAHEAD_DAYS,
+        today=today,
     )
 
 

@@ -1,6 +1,15 @@
 {% extends 'base.html' %}
 {% block content %}
-<h1 class="h3 mb-3">Dashboard เจ้าหน้าที่</h1>
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+  <h1 class="h3 mb-0">Dashboard เจ้าหน้าที่</h1>
+  {% if session.get('staff_role', 'admin') == 'admin' %}
+  <form method="post" action="{{ url_for('tasks.daily_digest') }}"
+        onsubmit="return confirm('ส่งสรุปงานประจำวันเข้า LINE ให้เภสัชกรที่ลงทะเบียนไว้?');">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn btn-sm btn-outline-primary">📤 ส่งสรุปประจำวันเข้า LINE</button>
+  </form>
+  {% endif %}
+</div>
 
 {# ---------- Alert summary cards ---------- #}
 <div class="row mb-4">
@@ -39,6 +48,54 @@
         </div>
       </div>
     </a>
+  </div>
+</div>
+
+{# ---------- Appointment / follow-up cards ---------- #}
+<div class="row mb-4">
+  <div class="col-md-6 mb-2">
+    <a href="{{ url_for('dashboard_appointments') }}" class="text-decoration-none">
+      {% set appt_alert = appointments.overdue|length + appointments.today|length %}
+      <div class="card h-100 {% if appointments.overdue %}border-danger{% elif appointments.today %}border-warning{% else %}border-light{% endif %} hover-shadow">
+        <div class="card-body d-flex align-items-center gap-3">
+          <div class="fs-1">&#128197;</div>
+          <div>
+            {% if appt_alert %}
+            <h4 class="mb-0 {% if appointments.overdue %}text-danger{% else %}text-warning{% endif %}">{{ appt_alert }} ราย</h4>
+            <div class="text-muted small">
+              {% if appointments.overdue %}เลยนัด {{ appointments.overdue|length }} ราย{% endif %}
+              {% if appointments.overdue and appointments.today %} · {% endif %}
+              {% if appointments.today %}นัดวันนี้ {{ appointments.today|length }} ราย{% endif %}
+              — คลิกดูรายชื่อ
+            </div>
+            {% else %}
+            <h4 class="mb-0">{{ appointments.upcoming|length }} ราย</h4>
+            <div class="text-muted small">นัดใน 7 วันข้างหน้า — คลิกดูรายชื่อ</div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </a>
+  </div>
+  <div class="col-md-6 mb-2">
+    <div class="card h-100 {% if milestones_due %}border-info{% else %}border-light{% endif %}">
+      <div class="card-body d-flex align-items-center gap-3">
+        <div class="fs-1">&#129514;</div>
+        <div>
+          <h4 class="mb-0 {% if milestones_due %}text-info{% endif %}">{{ milestones_due|length }} ราย</h4>
+          <div class="text-muted small">ครบกำหนดตรวจติดตาม (เสมหะ / สรุปผล) ใน 7 วัน</div>
+          {% if milestones_due %}
+          <div class="small mt-1">
+            {% for pid, items in milestones_due.items() %}
+            <a href="{{ url_for('view_patient', id=pid) }}" class="badge bg-light text-dark border text-decoration-none">
+              {{ patients_by_id[pid].name }}
+            </a>
+            {% endfor %}
+          </div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
   </div>
 </div>
 

@@ -40,6 +40,31 @@
         {% endfor %}
       </select>
     </div>
+    <div class="col-md-6">
+      <label class="form-label">วันนัดครั้งถัดไป</label>
+      <input type="date" class="form-control" name="next_appointment"
+             value="{{ patient.next_appointment.strftime('%Y-%m-%d') if patient.next_appointment else '' }}">
+      <div class="form-text">เว้นว่างไว้เพื่อล้างวันนัด</div>
+    </div>
+    <div class="col-md-6">
+      <label class="form-label">ประวัติแพ้ยา (บรรทัดละ 1 รายการ)</label>
+      <textarea class="form-control" name="allergies" rows="3" maxlength="500"
+                placeholder="เช่น Rifampicin">{{ patient.allergies or '' }}</textarea>
+    </div>
+    <div class="col-md-6">
+      <label class="form-label">โรคร่วม / ภาวะพิเศษ</label>
+      <div class="row row-cols-2 g-1">
+        {% for key, label in comorbidity_options.items() %}
+        <div class="col">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="comorbidities" value="{{ key }}"
+                   id="cm_{{ key }}" {% if key in patient.comorbidity_keys %}checked{% endif %}>
+            <label class="form-check-label" for="cm_{{ key }}" style="font-size:0.9rem;">{{ label }}</label>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
     <div class="col-12">
       <label class="form-label">บันทึก / หมายเหตุ</label>
       <textarea class="form-control" name="notes" rows="3" placeholder="บันทึกเพิ่มเติม เช่น อาการแพ้ยา, ผลการรักษา, ข้อสังเกต...">{{ patient.notes or '' }}</textarea>
